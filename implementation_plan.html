@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Resume Builder — Implementation Plan</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+    <script>mermaid.initialize({ startOnLoad: true });</script>
+    <style>
+        :root {
+            --primary-color: #2563eb;
+            --text-color: #1f2937;
+            --bg-color: #ffffff;
+            --border-color: #e5e7eb;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            line-height: 1.6;
+            color: var(--text-color);
+            background-color: #f9fafb;
+            margin: 0;
+            padding: 40px 20px;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: var(--bg-color);
+            padding: 50px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+        }
+        h1, h2, h3, h4 {
+            color: #111827;
+            margin-top: 1.5em;
+            margin-bottom: 0.5em;
+        }
+        h1 { font-size: 2.5em; border-bottom: 2px solid var(--primary-color); padding-bottom: 10px; margin-top: 0; }
+        h2 { font-size: 1.8em; border-bottom: 1px solid var(--border-color); padding-bottom: 5px; }
+        hr { border: 0; border-top: 1px solid var(--border-color); margin: 30px 0; }
+        code { background: #f3f4f6; padding: 2px 4px; border-radius: 4px; font-family: monospace; }
+        pre { background: #f3f4f6; padding: 15px; border-radius: 8px; overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+        th, td { border: 1px solid var(--border-color); padding: 12px; text-align: left; }
+        th { background-color: #f9fafb; font-weight: 600; }
+        .mermaid { margin: 30px 0; background: white; padding: 20px; border: 1px solid var(--border-color); border-radius: 8px; }
+        .alert { padding: 15px; border-radius: 8px; margin: 20px 0; border-left: 5px solid; }
+        .alert-note { background: #eff6ff; border-color: #3b82f6; color: #1e40af; }
+        @media print {
+            body { background: white; padding: 0; }
+            .container { box-shadow: none; border-radius: 0; padding: 20px; max-width: 100%; }
+            .no-print { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>AI Resume Builder — Implementation Plan</h1>
+        <p>Transform "Made Easy" from a template marketplace into a <strong>full-featured AI Resume Builder</strong> powered by Google Gemini.</p>
+
+        <hr>
+
+        <h2>1. System Architecture</h2>
+        <div class="mermaid">
+        graph TB
+            subgraph Client["Frontend (Next.js App Router)"]
+                LP["Landing Page"]
+                TB["Template Browser"]
+                RB["Resume Builder"]
+                AI["AI Assistant Panel"]
+                DB["User Dashboard"]
+                AUTH["Auth (Login/Register)"]
+            end
+
+            subgraph API["API Layer (Next.js API Routes)"]
+                A1["/api/auth/*"]
+                A2["/api/resumes/*"]
+                A3["/api/ai/*"]
+                A4["/api/templates/*"]
+                A5["/api/export/*"]
+            end
+
+            subgraph Services["Service Layer"]
+                S1["Auth Service (JWT + bcrypt)"]
+                S2["Resume Service (CRUD)"]
+                S3["AI Service (Gemini)"]
+                S4["Export Service (PDF)"]
+            end
+
+            subgraph External["External Services"]
+                GEM["Google Gemini API"]
+                PRISMA["SQLite via Prisma"]
+            end
+
+            Client --> API
+            API --> Services
+            S1 --> PRISMA
+            S2 --> PRISMA
+            S3 --> GEM
+            S4 -. "@react-pdf/renderer" .-> Client
+        </div>
+
+        <hr>
+
+        <h2>2. User Flow</h2>
+        <div class="mermaid">
+        flowchart LR
+            A["Visit Landing Page"] --> B{"Has Account?"}
+            B -->|No| C["Register"]
+            B -->|Yes| D["Login"]
+            C --> E["Dashboard"]
+            D --> E
+
+            E --> F["+ New Resume"]
+            F --> G["Pick Template"]
+            G --> H["Resume Builder"]
+
+            H --> I["Fill Sections Manually"]
+            H --> J["Use AI to Generate Content"]
+            H --> K["Get AI Feedback & ATS Score"]
+
+            I --> L["Live Preview"]
+            J --> L
+            K --> L
+
+            L --> M["Export PDF"]
+            L --> N["Save to Dashboard"]
+
+            E --> O["View Saved Resumes"]
+            O --> P["Edit / Duplicate / Delete"]
+            P --> H
+        </div>
+
+        <hr>
+
+        <h2>3. Database Schema</h2>
+        <div class="alert alert-note">
+            <strong>NOTE:</strong> Reuses existing <code>User</code> model. Replaces <code>Product/Payment/Purchase/Download</code> with resume-focused models.
+        </div>
+
+        <div class="mermaid">
+        erDiagram
+            User ||--o{ Resume : "creates"
+            Template ||--o{ Resume : "uses"
+
+            User {
+                string id PK
+                string email UK
+                string password
+                string name
+                string role
+                datetime createdAt
+                datetime updatedAt
+            }
+
+            Template {
+                string id PK
+                string name
+                string category
+                string description
+                string layout
+                string colors
+                string features
+                string targetAudience
+                boolean isActive
+                datetime createdAt
+            }
+
+            Resume {
+                string id PK
+                string userId FK
+                string templateId FK
+                string name
+                string content
+                int atsScore
+                string lastAiFeedback
+                datetime createdAt
+                datetime updatedAt
+            }
+        </div>
+
+        <h3>Schema Changes</h3>
+        <h4>[MODIFY] schema.prisma</h4>
+        <ul>
+            <li>Keep <code>User</code> model (reuse auth)</li>
+            <li>Replace <code>Product</code>, <code>Payment</code>, <code>Purchase</code>, <code>Download</code>, <code>UserCV</code> with <code>Resume</code> and <code>Template</code> models</li>
+            <li>Add <code>atsScore</code> and <code>lastAiFeedback</code> fields to <code>Resume</code></li>
+        </ul>
+
+        <hr>
+
+        <h2>4. Component Architecture</h2>
+        <div class="mermaid">
+        graph TB
+            subgraph Pages["Pages"]
+                P1["/ (Landing)"]
+                P2["/templates (Browse)"]
+                P3["/builder/[id] (Editor)"]
+                P4["/dashboard (My Resumes)"]
+                P5["/login & /register"]
+            end
+
+            subgraph BuilderPage["Resume Builder Page"]
+                SIDE["Sidebar (Section Forms)"]
+                PREVIEW["Live Preview Panel"]
+                AIBAR["AI Assistant Toolbar"]
+            end
+
+            subgraph SidebarSections["Sidebar Sections"]
+                S_PI["Personal Info Form"]
+                S_SUM["Summary Editor"]
+                S_EXP["Experience Editor"]
+                S_EDU["Education Editor"]
+                S_SKL["Skills Editor"]
+                S_TPL["Template Switcher"]
+            end
+
+            subgraph AIFeatures["AI Features"]
+                AI_GEN["Generate Content"]
+                AI_ANAL["Analyze & Score"]
+                AI_SUGG["Apply Suggestions"]
+                AI_TAI["Tailor to Job"]
+            end
+
+            P3 --> BuilderPage
+            SIDE --> SidebarSections
+            AIBAR --> AIFeatures
+
+            subgraph SharedComponents["Shared"]
+                NAV["Navbar"]
+                FOOT["Footer"]
+                TMPL["ResumeTemplate (Modern/Classic/Creative/Minimal)"]
+                PDF["CVPdfDocument"]
+            end
+        </div>
+
+        <hr>
+
+        <h2>5. API Endpoints</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Method</th>
+                    <th>Endpoint</th>
+                    <th>Purpose</th>
+                    <th>Auth</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr><td>POST</td><td>/api/auth/register</td><td>Create account</td><td>❌</td></tr>
+                <tr><td>POST</td><td>/api/auth/login</td><td>Login</td><td>❌</td></tr>
+                <tr><td>POST</td><td>/api/auth/logout</td><td>Logout</td><td>✅</td></tr>
+                <tr><td>GET</td><td>/api/auth/me</td><td>Current user</td><td>✅</td></tr>
+                <tr><td>GET</td><td>/api/templates</td><td>List all templates</td><td>❌</td></tr>
+                <tr><td>GET</td><td>/api/templates/[id]</td><td>Get template details</td><td>❌</td></tr>
+                <tr><td>GET</td><td>/api/resumes</td><td>List user's resumes</td><td>✅</td></tr>
+                <tr><td>POST</td><td>/api/resumes</td><td>Create new resume</td><td>✅</td></tr>
+                <tr><td>GET</td><td>/api/resumes/[id]</td><td>Get resume by ID</td><td>✅</td></tr>
+                <tr><td>PUT</td><td>/api/resumes/[id]</td><td>Update resume</td><td>✅</td></tr>
+                <tr><td>DELETE</td><td>/api/resumes/[id]</td><td>Delete resume</td><td>✅</td></tr>
+                <tr><td>POST</td><td>/api/ai/analyze</td><td>Analyze resume & ATS score</td><td>✅</td></tr>
+                <tr><td>POST</td><td>/api/ai/generate</td><td>Generate section content</td><td>✅</td></tr>
+                <tr><td>POST</td><td>/api/ai/tailor</td><td>Tailor to job description</td><td>✅</td></tr>
+            </tbody>
+        </table>
+
+        <hr>
+
+        <h2>6. Page-by-Page Implementation</h2>
+        <h3>Landing Page (/)</h3>
+        <p><strong>Goal:</strong> Hero-first conversion page showcasing the AI resume builder.</p>
+        <ul>
+            <li>Redesigned hero: "Build Your Perfect Resume with AI"</li>
+            <li>Template preview carousel</li>
+            <li>AI feature highlights (ATS scoring, content generation, job tailoring)</li>
+            <li>Testimonials</li>
+            <li>CTA → /templates</li>
+        </ul>
+        <h3>Template Browser (/templates)</h3>
+        <p><strong>Goal:</strong> Let users browse and select a starting template.</p>
+        <ul>
+            <li>Category filter sidebar (Technology, Business, Creative, etc.)</li>
+            <li>Template cards with color previews</li>
+            <li>"Use This Template" → redirects to /builder/new?template=[id]</li>
+        </ul>
+        <h3>Resume Builder (/builder/[id])</h3>
+        <p><strong>Goal:</strong> Core editor — the heart of the system.</p>
+        <table>
+            <thead>
+                <tr>
+                    <th>Left Sidebar</th>
+                    <th>Right Panel</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Section tabs (Personal, Summary, Experience, Education, Skills)</td>
+                    <td>Live rendered resume in chosen template</td>
+                </tr>
+                <tr>
+                    <td>Form inputs for active section</td>
+                    <td>Template switcher dropdown</td>
+                </tr>
+                <tr>
+                    <td>AI action buttons per section</td>
+                    <td>ATS score badge</td>
+                </tr>
+                <tr>
+                    <td>"Generate with AI" button</td>
+                    <td>Download PDF button</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <hr>
+
+        <h2>7. AI Feature Details</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Feature</th>
+                    <th>Trigger</th>
+                    <th>API</th>
+                    <th>Gemini Prompt</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>Generate Summary</strong></td>
+                    <td>Click "✨ Generate" on summary section</td>
+                    <td>/api/ai/generate</td>
+                    <td>Uses job title + experience context</td>
+                </tr>
+                <tr>
+                    <td><strong>Generate Experience Bullets</strong></td>
+                    <td>Click "✨ Generate" on experience</td>
+                    <td>/api/ai/generate</td>
+                    <td>Uses role, company, industry</td>
+                </tr>
+                <tr>
+                    <td><strong>Analyze & Score</strong></td>
+                    <td>Click "Analyze Resume" in AI toolbar</td>
+                    <td>/api/ai/analyze</td>
+                    <td>Full CV analysis with ATS scoring</td>
+                </tr>
+                <tr>
+                    <td><strong>Apply Suggestion</strong></td>
+                    <td>Click "Apply" on individual suggestion</td>
+                    <td>Client-side</td>
+                    <td>Updates form field directly</td>
+                </tr>
+                <tr>
+                    <td><strong>Tailor to Job</strong></td>
+                    <td>Paste job description → click "Tailor"</td>
+                    <td>/api/ai/tailor</td>
+                    <td>Rewrites content to match JD keywords</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <hr>
+
+        <h2>8. Execution Phases</h2>
+        <h3>Phase 1: Foundation (Schema + API)</h3>
+        <ol>
+            <li>Update Prisma schema → migrate</li>
+            <li>Create Template + Resume API routes</li>
+            <li>Seed template data</li>
+            <li>Update AI API routes</li>
+        </ol>
+        <h3>Phase 2: Core UI</h3>
+        <ol>
+            <li>Build ResumeEditor.tsx (split-screen builder)</li>
+            <li>Build section form components</li>
+            <li>Build LivePreview.tsx with template rendering</li>
+            <li>Wire AI toolbar to generate/analyze APIs</li>
+        </ol>
+        <h3>Phase 3: Pages</h3>
+        <ol>
+            <li>Redesign landing page</li>
+            <li>Build template browser page</li>
+            <li>Restructure dashboard for resumes</li>
+            <li>Update Navbar/Footer</li>
+        </ol>
+        <h3>Phase 4: Polish</h3>
+        <ol>
+            <li>PDF export integration</li>
+            <li>Auto-save functionality</li>
+            <li>Delete old marketplace files</li>
+            <li>Final testing</li>
+        </ol>
+
+        <hr>
+
+        <h2>Verification Plan</h2>
+        <h3>Automated</h3>
+        <ul>
+            <li><code>npx prisma db push</code> — schema migration succeeds</li>
+            <li><code>npm run dev</code> — no compilation errors</li>
+            <li>API route testing via browser fetch calls</li>
+        </ul>
+        <h3>Manual</h3>
+        <ul>
+            <li>Create account → pick template → build resume → generate AI content → download PDF</li>
+            <li>Verify ATS scoring works</li>
+            <li>Verify all nav links resolve correctly</li>
+            <li>Test resume save/load/duplicate/delete</li>
+        </ul>
+        
+        <div class="no-print" style="margin-top: 50px; text-align: center;">
+            <p><em>Note: This HTML version is designed for easy printing to PDF. Use Ctrl+P (Cmd+P) to save as PDF.</em></p>
+        </div>
+    </div>
+</body>
+</html>
